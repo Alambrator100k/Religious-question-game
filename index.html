@@ -418,6 +418,7 @@ var MCQ=(function(){
   return out;
 })();
 var ALL=Q.concat(TF,MCQ);
+try{window.RQ_ALL=ALL;}catch(e){}
 var QBYID={};ALL.forEach(function(q){QBYID[q.id]=q;});
 function typePool(t){return t==='open'?Q:(t==='tf'?TF:(t==='mcq'?MCQ:ALL));}
 var TYPE_LABEL={open:'أكمل',tf:'صح وخطأ',mcq:'اختر الإجابة'};
@@ -1182,13 +1183,14 @@ render();
 
   function vRoom() {
     var st = S.state;
-    if (!st) return '<div class="card"><div class="mut">بيتحمّل…</div></div>';
+    var errBox = S.err ? '<div class="card" style="border-color:#b4463f"><div class="mut" style="color:#f0b4ae">' + esc(S.err) + '</div></div>' : '';
+    if (!st) return errBox + '<div class="card"><div class="mut">بيتحمّل…</div></div>';
     var isHost = !!(S.me && S.me.hostToken);
     if (st.status === 'lobby') {
       var list = (st.players || []).map(function (p, i) {
         return '<div class="pl"><span class="av">' + esc(String(p.name).slice(0, 1)) + '</span><span class="nm">' + esc(p.name) + '</span></div>';
       }).join('') || '<div class="mut">لسه محدش دخل</div>';
-      return '<div class="card"><div class="mut">كود الغرفة</div><div class="code">' + esc(st.code) + '</div>'
+      return errBox + '<div class="card"><div class="mut">كود الغرفة</div><div class="code">' + esc(st.code) + '</div>'
         + '<div class="mut">ابعت الكود ده للفريق يدخلوا بيه</div></div>'
         + '<div class="card"><div style="display:flex;justify-content:space-between;margin-bottom:8px"><b>اللاعبين</b><span class="pill">' + ar((st.players || []).length) + '</span></div>' + list + '</div>'
         + (isHost ? '<button class="btn gold" data-o="start"' + ((st.players || []).length ? '' : ' disabled') + '>ابدأ الأسئلة</button>'
@@ -1210,7 +1212,7 @@ render();
       var scores = (st.players || []).map(function (p) {
         return '<div class="pl"><span class="av">' + esc(String(p.name).slice(0, 1)) + '</span><span class="nm">' + esc(p.name) + '</span><span class="sc">' + ar(p.score) + '</span></div>';
       }).join('');
-      return '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">'
+      return errBox + '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">'
         + '<span class="pill">سؤال ' + ar(st.qIndex) + '</span><span class="mut" id="onlLeft">' + (reveal ? 'خلص الوقت' : Math.ceil(st.leftMs / 1000) + ' ثانية') + '</span></div>'
         + '<div class="q">' + esc(q.text) + '</div>'
         + '<div class="bar"><i id="onlBar" style="width:' + pct + '%"></i></div>'
@@ -1299,24 +1301,29 @@ render();
     }).catch(function () { S.busy = false; });
   }
 
+  function bank() {
+    var all = window.RQ_ALL || [];
+    return all.filter(function (q) { return q && (q.t === 'tf' || q.t === 'mcq') && q.q && (q.t === 'tf' || (q.opts && q.opts.length >= 2)); });
+  }
+
   function nextQuestion() {
-    var bank = window.TFB || [];
-    if (!bank.length) return null;
-    var order = S.order;
-    if (!order || !order.length) {
-      order = [];
-      for (var i = 0; i < bank.length; i++) order.push(i);
-      for (var j = order.length - 1; j > 0; j--) { var k = Math.floor(Math.random() * (j + 1)); var t = order[j]; order[j] = order[k]; order[k] = t; }
-      S.order = order;
+    var b = bank();
+    if (!b.length) return null;
+    if (!S.order || !S.order.length) {
+      var idx = [];
+      for (var i = 0; i < b.length; i++) idx.push(i);
+      for (var j = idx.length - 1; j > 0; j--) { var k = Math.floor(Math.random() * (j + 1)); var t = idx[j]; idx[j] = idx[k]; idx[k] = t; }
+      S.order = idx;
     }
-    var idx = order[S.qIndex % order.length];
-    S.qIndex++;
-    var it = bank[idx] || {};
-    return { text: it.s || '', options: ['صح', 'خطأ'], correct: it.v ? 0 : 1, explain: it.w || '' };
+    var it = b[S.order[S.qIndex % S.order.length]];
+    var opts = it.t === 'tf' ? ['صح', 'خطأ'] : it.opts.slice(0, 4);
+    var correct = it.t === 'tf' ? (it.a === 'صح' ? 0 : 1) : Number(it.ai);
+    return { text: it.q, options: opts, correct: correct, explain: it.why || '' };
   }
 
   function hostStart() {
     if (!S.me || !S.me.hostToken || S.busy) return;
+    S.err = null;
     S.qIndex = 0; S.order = null;
     var q = nextQuestion();
     if (!q) { S.err = 'بنك الأسئلة مش محمّل'; return draw(); }
