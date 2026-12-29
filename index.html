@@ -424,7 +424,7 @@ var TYPE_LABEL={open:'أكمل',tf:'صح وخطأ',mcq:'اختر الإجابة'
 var LETTERS=['١','٢','٣','٤'];
 var TYPES=[{k:'mixed',n:'عشوائي من كل الأنواع'},{k:'open',n:'أكمل فقط'},{k:'tf',n:'صح وخطأ فقط'},{k:'mcq',n:'اختر الإجابة فقط'}];
 /* ---------- state ---------- */
-var defaults={design:'new',theme:'auto',sound:true,vibrate:true,font:1,mode:'single',qCount:10,timer:30,cats:CATS.map(function(_,i){return i;}),pick:'wheel',pts:1,penalty:false,hintHalf:true,qType:'mixed',soloName:'',
+var defaults={design:'new',theme:'dark',sound:true,vibrate:true,font:1,mode:'single',qCount:10,timer:30,cats:CATS.map(function(_,i){return i;}),pick:'wheel',pts:1,penalty:false,hintHalf:true,qType:'mixed',soloName:'',
   names:['','','',''],t:[{name:'',players:['','']},{name:'',players:['','']}]};
 var set=Object.assign({},defaults,ls.get('settings',{}));
 if(!Array.isArray(set.names)||set.names.length<2)set.names=defaults.names.slice();
