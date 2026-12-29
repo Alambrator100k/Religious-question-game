@@ -381,6 +381,7 @@ var TFB=[
 {s:'زواج النبي ﷺ من خديجة رضي الله عنها كان قبل البعثة',v:1,c:8}
 ];
 
+TFB=TFB.concat(window.TF_EXTRA||[]);
 var TF=TFB.map(function(x,i){return {id:10000+i,q:x.s,a:x.v?'صح':'خطأ',tf:!!x.v,why:x.w||'',c:x.c,t:'tf'};});
 /* ---------- اختر الإجابة: تُبنى من نفس بنك الأسئلة ---------- */
 var MCQ=(function(){
@@ -394,7 +395,7 @@ var MCQ=(function(){
     return 'other';
   }
   var byCat={};
-  Q.forEach(function(q){if(q.a.length<=30&&!sup.test(q.q)){(byCat[q.c]=byCat[q.c]||[]).push(q);}});
+  Q.forEach(function(q){var kd=kindOf(q.a);if(q.a.length<=30&&!sup.test(q.q)&&(kd==='person'||kd==='num')){(byCat[q.c]=byCat[q.c]||[]).push(q);}});
   var out=[];
   Object.keys(byCat).forEach(function(k){
     var pool=byCat[k];
@@ -417,6 +418,8 @@ var MCQ=(function(){
   });
   return out;
 })();
+var MCQX=(window.MCQ_EXTRA||[]).map(function(x,i){return {id:30000+i,q:x.q,opts:x.opts,ai:x.ai,a:x.opts[x.ai],c:x.c,t:'mcq'};});
+MCQ=MCQ.concat(MCQX);
 var ALL=Q.concat(TF,MCQ);
 try{window.RQ_ALL=ALL;}catch(e){}
 var QBYID={};ALL.forEach(function(q){QBYID[q.id]=q;});
@@ -1045,7 +1048,6 @@ render();
 })();
 </script>
 <script src="https://alambrator-control.pages.dev/widget.js" data-site="quiz" data-mount="before:#setBtn" defer></script>
-
 <!-- وضع اللعب أونلاين (إضافة) -->
 <script>
 /* رمضان كويز — وضع اللعب أونلاين (غرف متزامنة + حسابات + تفاعلات) */
