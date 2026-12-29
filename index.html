@@ -1268,13 +1268,13 @@ render();
       var q = st.question || { text: '', options: [] };
       var reveal = st.status === 'reveal';
       var mine2 = st.myAnswer;
+      var turn = q.turn || '';
+      var myName = (S.me && S.me.name) || '';
+      var notMyTurn = !!(turn && myName && turn !== myName);
       var opts = (q.options || []).map(function (o, i) {
         var cls = 'opt';
         if (reveal && st.correct != null) { if (i === st.correct) cls += ' ok'; else if (mine2 && mine2.choice === i) cls += ' no'; }
         else if (mine2 && mine2.choice === i) cls += ' pick';
-        var turn = q.turn || '';
-        var myName = (S.me && S.me.name) || '';
-        var notMyTurn = !!(turn && myName && turn !== myName);
         var dis = (reveal || mine2 || !S.me || S.me.hostToken || notMyTurn) ? ' disabled' : '';
         return '<button class="' + cls + '" data-o="answer" data-v="' + i + '"' + dis + '>' + esc(o) + '</button>';
       }).join('');
