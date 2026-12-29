@@ -1150,6 +1150,7 @@ render();
       if (a === 'answer') return doAnswer(Number(t.getAttribute('data-v')));
       if (a === 'lb') return showLeaderboard();
       if (a === 'leave') return leaveRoom();
+      if (a === 'rematch') return hostStart();
       if (a === 'turntoggle') { S.turnMode = !S.turnMode; return draw(); }
       if (a === 'speedtoggle') { S.speedMode = !S.speedMode; return draw(); }
       if (a === 'react-open') { S.reactFor = S.reactFor === t.getAttribute('data-n') ? null : t.getAttribute('data-n'); return draw(); }
@@ -1312,6 +1313,7 @@ render();
       return '<div class="card"><div style="text-align:center;font-weight:800;color:#f3d58a;margin-bottom:8px">'
         + (rk.length ? 'الفايز: ' + esc(rk[0].name) : 'خلصت') + '</div>'
         + '<table class="tbl"><thead><tr><th>#</th><th>اللاعب</th><th>النقاط</th><th>صح</th></tr></thead><tbody>' + rows2 + '</tbody></table></div>'
+        + (isHost ? '<button class="btn gold" data-o="rematch">إعادة مباراة بنفس اللاعبين</button>' : '')
         + '<button class="btn" data-o="lb">الترتيب العام</button>'
         + '<button class="btn" data-o="leave">غرفة تانية</button>';
     }
