@@ -1379,9 +1379,22 @@ render();
     post('/api/quiz/react', { code: S.me.code, token: tok, to: to, kind: kind }).then(function () { poll(true); }).catch(function () {});
   }
 
+  var SEEN_KEY = 'rq.online.seen';
+  function seenIds() { try { return JSON.parse(localStorage.getItem(SEEN_KEY) || '[]'); } catch (e) { return []; } }
+  function markSeen(id) {
+    try {
+      var a = seenIds(); a.push(id);
+      if (a.length > 400) a = a.slice(-400);
+      localStorage.setItem(SEEN_KEY, JSON.stringify(a));
+    } catch (e) {}
+  }
   function bank() {
     var all = window.RQ_ALL || [];
-    return all.filter(function (q) { return q && (q.t === 'tf' || q.t === 'mcq') && q.q && (q.t === 'tf' || (q.opts && q.opts.length >= 2)); });
+    var pool = all.filter(function (q) { return q && (q.t === 'tf' || q.t === 'mcq') && q.q && (q.t === 'tf' || (q.opts && q.opts.length >= 2)); });
+    var seen = {}, ids = seenIds();
+    for (var i = 0; i < ids.length; i++) seen[ids[i]] = 1;
+    var fresh = pool.filter(function (q) { return !seen[q.id]; });
+    return fresh.length >= 12 ? fresh : pool;
   }
 
   function nextQuestion() {
@@ -1394,6 +1407,7 @@ render();
       S.order = idx;
     }
     var it = b[S.order[S.qIndex % S.order.length]];
+    markSeen(it.id);
     var opts = it.t === 'tf' ? ['صح', 'خطأ'] : it.opts.slice(0, 4);
     var correct = it.t === 'tf' ? (it.a === 'صح' ? 0 : 1) : Number(it.ai);
     return { text: it.q, options: opts, correct: correct, explain: it.why || '' };
