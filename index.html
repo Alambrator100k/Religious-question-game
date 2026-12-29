@@ -1065,7 +1065,7 @@ render();
   function load() { try { return JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { return null; } }
   function save(o) { try { if (o) localStorage.setItem(LS, JSON.stringify(o)); else localStorage.removeItem(LS); } catch (e) {} }
 
-  var S = { me: load(), state: null, timer: null, busy: false, order: null, qIndex: 0, screen: 'auth', err: null, lb: null, sig: '', reactFor: null, mine: null };
+  var S = { me: load(), state: null, timer: null, busy: false, order: null, qIndex: 0, screen: 'auth', err: null, lb: null, sig: '', reactFor: null, mine: null, turnMode: true, speedMode: false };
 
   function post(path, body) {
     return fetch(API + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) })
@@ -1150,6 +1150,8 @@ render();
       if (a === 'answer') return doAnswer(Number(t.getAttribute('data-v')));
       if (a === 'lb') return showLeaderboard();
       if (a === 'leave') return leaveRoom();
+      if (a === 'turntoggle') { S.turnMode = !S.turnMode; return draw(); }
+      if (a === 'speedtoggle') { S.speedMode = !S.speedMode; return draw(); }
       if (a === 'react-open') { S.reactFor = S.reactFor === t.getAttribute('data-n') ? null : t.getAttribute('data-n'); return draw(); }
       if (a === 'react') return sendReact(t.getAttribute('data-k'));
       if (a === 'home') { S.screen = 'entry'; return draw(); }
@@ -1254,7 +1256,11 @@ render();
       return errBox + '<div class="card"><div class="mut">كود الغرفة</div><div class="code">' + esc(st.code) + '</div>'
         + '<div class="mut">' + (st.mode === 'solo' ? 'غرفة فردية' : (st.mode === 'team2' ? 'فريق ٢ لاعبين' : 'فريق ٤ لاعبين')) + ' • ' + ar((st.players || []).length) + ' من ' + ar(cap) + '</div></div>'
         + '<div class="card">' + list + '</div>'
-        + (isHost ? '<button class="btn gold" data-o="start"' + ((st.players || []).length ? '' : ' disabled') + '>ابدأ الأسئلة</button>'
+        + (isHost ? '<div class="chips" style="justify-content:center;margin-bottom:10px">'
+          + '<button class="chip' + (S.turnMode ? ' on' : '') + '" data-o="turntoggle">دور لكل لاعب</button>'
+          + '<button class="chip' + (S.speedMode ? ' on' : '') + '" data-o="speedtoggle">أسئلة سرعة</button>'
+          + '</div>'
+          + '<button class="btn gold" data-o="start"' + ((st.players || []).length ? '' : ' disabled') + '>ابدأ الأسئلة</button>'
           : '<div class="card"><div class="mut">مستنيين المضيف يبدأ…</div></div>')
         + '<button class="btn" data-o="leave">خروج من الغرفة</button>';
     }
@@ -1266,16 +1272,22 @@ render();
         var cls = 'opt';
         if (reveal && st.correct != null) { if (i === st.correct) cls += ' ok'; else if (mine2 && mine2.choice === i) cls += ' no'; }
         else if (mine2 && mine2.choice === i) cls += ' pick';
-        var dis = (reveal || mine2 || !S.me || S.me.hostToken) ? ' disabled' : '';
+        var turn = q.turn || '';
+        var myName = (S.me && S.me.name) || '';
+        var notMyTurn = !!(turn && myName && turn !== myName);
+        var dis = (reveal || mine2 || !S.me || S.me.hostToken || notMyTurn) ? ' disabled' : '';
         return '<button class="' + cls + '" data-o="answer" data-v="' + i + '"' + dis + '>' + esc(o) + '</button>';
       }).join('');
       var rows = (st.players || []).map(function (p) { return playerRow(st, p); }).join('');
       return errBox + '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">'
         + '<span class="pill">سؤال ' + ar(st.qIndex) + '</span><span class="mut" id="onlLeft" style="text-align:left">' + (reveal ? 'خلص الوقت' : Math.ceil(st.leftMs / 1000) + ' ثانية') + '</span></div>'
+        + (q.speed ? '<div class="pill" style="margin-bottom:6px">سؤال سرعة — أول إجابة صح تاخد النقطة</div>' : '')
+        + (turn ? '<div class="mut" style="margin-bottom:6px">' + (notMyTurn ? ('الدور على ' + esc(turn)) : 'دورك أنت — جاوب') + '</div>' : '')
         + '<div class="q">' + esc(q.text) + '</div>'
         + '<div class="bar"><i id="onlBar"></i></div>'
         + opts
         + (reveal && st.explain ? '<div class="mut" style="text-align:right;margin-top:6px">' + esc(st.explain) + '</div>' : '')
+        + (reveal && st.firstCorrect ? '<div class="mut" style="margin-top:8px">أسرع إجابة صح: ' + esc(st.firstCorrect) + '</div>' : '')
         + (mine2 ? '<div class="mut" style="margin-top:8px">' + (mine2.correct ? 'إجابة صح ✓' : 'إجابة خطأ ✗') + '</div>' : '')
         + '<div class="mut" style="margin-top:8px">جاوب ' + ar(st.answered) + ' من ' + ar((st.players || []).length) + '</div>'
         + '</div>'
@@ -1397,6 +1409,14 @@ render();
     return fresh.length >= 12 ? fresh : pool;
   }
 
+  function currentTurn() {
+    var st = S.state || {};
+    var pl = (st.players || []).slice();
+    if (!S.turnMode || pl.length < 2) return '';
+    var idx = (st.qIndex || 0) % pl.length;
+    return pl[idx] ? pl[idx].name : '';
+  }
+
   function nextQuestion() {
     var b = bank();
     if (!b.length) return null;
@@ -1410,7 +1430,7 @@ render();
     markSeen(it.id);
     var opts = it.t === 'tf' ? ['صح', 'خطأ'] : it.opts.slice(0, 4);
     var correct = it.t === 'tf' ? (it.a === 'صح' ? 0 : 1) : Number(it.ai);
-    return { text: it.q, options: opts, correct: correct, explain: it.why || '' };
+    return { text: it.q, options: opts, correct: correct, explain: it.why || '', turn: currentTurn(), speed: !!S.speedMode };
   }
 
   function hostStart() {
