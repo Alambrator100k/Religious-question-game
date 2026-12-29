@@ -1155,6 +1155,9 @@ render();
       if (a === 'react-open') { S.reactFor = S.reactFor === t.getAttribute('data-n') ? null : t.getAttribute('data-n'); return draw(); }
       if (a === 'react') return sendReact(t.getAttribute('data-k'));
       if (a === 'home') { S.screen = 'entry'; return draw(); }
+      if (a === 'profile') return openProfile();
+      if (a === 'pwchange') return changePassword();
+      if (a === 'pback') { S.screen = 'entry'; return draw(); }
     });
     return el;
   }
@@ -1178,6 +1181,7 @@ render();
   }
 
   function back() {
+    if (S.screen === 'profile') { S.screen = S.me && S.me.code ? 'room' : 'entry'; return draw(); }
     if (S.screen === 'lb') { S.screen = S.me && S.me.code ? 'room' : 'entry'; return draw(); }
     if (S.screen === 'entry') { S.screen = 'auth'; return draw(); }
     if (S.screen === 'room') return close(true);
@@ -1192,6 +1196,7 @@ render();
     if (S.screen === 'auth') { t.textContent = 'لعب أونلاين'; b.innerHTML = vAuth(); return; }
     if (S.screen === 'entry') { t.textContent = 'غرفة جديدة'; b.innerHTML = vEntry(); return; }
     if (S.screen === 'lb') { t.textContent = 'الترتيب'; b.innerHTML = vLeaderboard(); return; }
+    if (S.screen === 'profile') { t.textContent = 'حسابي'; b.innerHTML = vProfile(); return; }
     t.textContent = 'غرفة ' + ((S.state && S.state.code) || (S.me && S.me.code) || '');
     b.innerHTML = vRoom();
   }
@@ -1213,6 +1218,7 @@ render();
       return '<button data-o="mode" data-m="' + x[0] + '" class="' + (m === x[0] ? 'on' : '') + '">' + x[1] + '</button>';
     }).join('');
     return '<div class="card"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b style="flex:1">' + esc(S.me.name) + '</b>'
+      + '<button class="btn sm" style="width:auto;margin:0 0 0 6px;padding:6px 10px" data-o="profile">حسابي</button>'
       + '<button class="btn sm" style="width:auto;margin:0;padding:6px 10px" data-o="logout">خروج</button></div>'
       + '<label>نوع الغرفة</label><div class="seg">' + seg + '</div>'
       + '<div class="mut" style="text-align:right;margin-bottom:10px">' + (m === 'solo' ? 'فردي: تلعب لوحدك ونتيجتك بتتحسب في الترتيب.' : (m === 'team2' ? 'فريق ٢: لاعبين، كل واحد فريق.' : 'فريق ٤: أربعة لاعبين، كل اتنين فريق.')) + '</div>'
@@ -1310,6 +1316,58 @@ render();
         + '<button class="btn" data-o="leave">غرفة تانية</button>';
     }
     return '<div class="card"><div class="mut">…</div></div>';
+  }
+
+  function openProfile() {
+    S.screen = 'profile';
+    S.history = null;
+    S.pwMsg = '';
+    draw();
+    if (!S.me || !S.me.token) return;
+    fetch(API + '/api/quiz/history?token=' + encodeURIComponent(S.me.token))
+      .then(function (r) { return r.json(); })
+      .then(function (d) { S.history = (d && d.history) || []; if (S.screen === 'profile') draw(); })
+      .catch(function () { S.history = []; if (S.screen === 'profile') draw(); });
+  }
+
+  function changePassword() {
+    var oldPw = ($('#pwOld') || {}).value || '';
+    var newPw = ($('#pwNew') || {}).value || '';
+    if (newPw.length < 6) { S.pwMsg = 'كلمة السر الجديدة ٦ حروف على الأقل'; return draw(); }
+    S.pwMsg = 'بنغيّر…';
+    draw();
+    post('/api/quiz/password', { token: S.me.token, old: oldPw, new: newPw }).then(function (r) {
+      if (r.ok) { S.pwMsg = 'اتغيرت كلمة السر ✓'; S.screen = 'profile'; return draw(); }
+      S.pwMsg = r.message || 'مقدرتش أغيّرها';
+      draw();
+    }).catch(function () { S.pwMsg = 'النت وقع، جرّب تاني'; draw(); });
+  }
+
+  function vProfile() {
+    var me = S.me || {};
+    var hist = S.history;
+    var games = (hist || []).length;
+    var best = 0;
+    (hist || []).forEach(function (g) { if ((g.score || 0) > best) best = g.score || 0; });
+    var rows = '';
+    if (hist === null) rows = '<div class="mut">بيتحمّل…</div>';
+    else if (!games) rows = '<div class="mut">لسه مفيش ألعاب محفوظة — أول ما تخلص لعبة هتظهر هنا.</div>';
+    else rows = hist.map(function (g) {
+      var when = String(g.at || '').slice(0, 16).replace('T', ' ');
+      var mates = (g.players || []).filter(function (p) { return p.name !== me.name; }).map(function (p) { return p.name; }).join('، ');
+      return '<div class="pl" style="flex-wrap:wrap"><span class="nm">' + esc(g.code) + '<small>' + esc(when) + (mates ? ' • مع: ' + esc(mates) : '') + '</small></span>'
+        + '<span class="pill">' + ar(g.correct) + ' صح</span><span class="sc">' + ar(g.score) + '</span></div>';
+    }).join('');
+    return '<div class="card"><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">'
+      + '<b style="flex:1">' + esc(me.name || '') + '</b><button class="btn sm" style="width:auto;margin:0;padding:6px 10px" data-o="pback">رجوع</button></div>'
+      + '<div class="mut" dir="ltr" style="text-align:left">' + esc(me.email || '') + '</div>'
+      + '<div class="mut" style="margin-top:6px">' + ar(games) + ' لعبة محفوظة • أعلى نتيجة ' + ar(best) + '</div></div>'
+      + '<div class="card"><div style="font-weight:700;margin-bottom:8px">تغيير كلمة السر</div>'
+      + '<label>كلمة السر الحالية</label><input id="pwOld" type="password" autocomplete="current-password">'
+      + '<label>كلمة السر الجديدة</label><input id="pwNew" type="password" autocomplete="new-password">'
+      + '<button class="btn" data-o="pwchange">غيّر كلمة السر</button>'
+      + (S.pwMsg ? '<div class="mut" style="margin-top:8px">' + esc(S.pwMsg) + '</div>' : '') + '</div>'
+      + '<div class="card"><div style="font-weight:700;margin-bottom:8px">آخر ألعابك</div>' + rows + '</div>';
   }
 
   function vLeaderboard() {
