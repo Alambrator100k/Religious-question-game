@@ -1044,5 +1044,374 @@ render();
 })();
 </script>
 <script src="https://alambrator-control.pages.dev/widget.js" data-site="quiz" data-mount="before:#setBtn" defer></script>
+
+<!-- وضع اللعب أونلاين (إضافة) -->
+<script>
+/* رمضان كويز — وضع اللعب أونلاين (غرف متزامنة) */
+(function () {
+  'use strict';
+  var API = 'https://alambrator-control.pages.dev';
+  var LS = 'rq.online.v1';
+  var TICK = 1200;
+  var TOTAL_Q = 10;
+
+  function $(s, r) { return (r || document).querySelector(s); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function ar(n) { try { return Number(n || 0).toLocaleString('ar-EG'); } catch (e) { return String(n || 0); } }
+  function load() { try { return JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { return null; } }
+  function save(o) { try { if (o) localStorage.setItem(LS, JSON.stringify(o)); else localStorage.removeItem(LS); } catch (e) {} }
+
+  var S = { me: load(), state: null, timer: null, busy: false, qn: 0, bank: null, qIndex: 0, screen: 'entry', lastSent: 0 };
+
+  function post(path, body) {
+    return fetch(API + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) })
+      .then(function (r) { return r.json().then(function (j) { j.__status = r.status; return j; }); });
+  }
+  function get(path) {
+    return fetch(API + path, { cache: 'no-store' }).then(function (r) { return r.json().then(function (j) { j.__status = r.status; return j; }); });
+  }
+
+  /* ---------------- styles ---------------- */
+  var CSS = ''
+    + '#onl{position:fixed;inset:0;z-index:9999;display:none;background:#08150f;color:#eaf3ee;overflow:auto;'
+    + 'font-family:Cairo,Tahoma,sans-serif;direction:rtl;padding:16px 14px calc(20px + env(safe-area-inset-bottom))}'
+    + '#onl.on{display:block}'
+    + '#onl .wrap{max-width:640px;margin:0 auto}'
+    + '#onl .top{display:flex;align-items:center;gap:10px;margin:4px 0 14px}'
+    + '#onl .top h2{font-size:1.15rem;margin:0;font-weight:700;flex:1}'
+    + '#onl .x{width:38px;height:38px;border-radius:12px;border:1px solid rgba(224,178,82,.35);background:rgba(255,255,255,.04);color:#e0b252;font-size:20px;line-height:1;cursor:pointer}'
+    + '#onl .card{background:#0f2018;border:1px solid rgba(224,178,82,.18);border-radius:20px;padding:16px;margin-bottom:12px}'
+    + '#onl label{display:block;font-size:.82rem;color:#93b3a2;margin:0 0 6px}'
+    + '#onl input{width:100%;padding:13px 14px;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:#0b1a13;color:#eaf3ee;font:inherit;font-size:1rem}'
+    + '#onl input:focus{outline:0;border-color:#e0b252}'
+    + '#onl .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:14px;border-radius:999px;border:1px solid rgba(255,255,255,.14);'
+    + 'background:#12251c;color:#eaf3ee;font:inherit;font-weight:700;font-size:1rem;cursor:pointer;margin-top:10px}'
+    + '#onl .btn.gold{background:linear-gradient(135deg,#f3d58a,#c8932a);color:#1a1206;border:0}'
+    + '#onl .btn:disabled{opacity:.5}'
+    + '#onl .row{display:flex;gap:10px}#onl .row>*{flex:1}'
+    + '#onl .code{font-size:2.2rem;font-weight:800;letter-spacing:.18em;text-align:center;color:#f3d58a;margin:6px 0 2px}'
+    + '#onl .mut{color:#93b3a2;font-size:.85rem;text-align:center}'
+    + '#onl .pl{display:flex;align-items:center;gap:10px;padding:9px 4px;border-bottom:1px solid rgba(255,255,255,.06)}'
+    + '#onl .pl:last-child{border-bottom:0}'
+    + '#onl .pl .nm{flex:1;font-weight:600}#onl .pl .sc{color:#f3d58a;font-weight:800}'
+    + '#onl .av{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#1d3a2b;color:#eaf3ee;font-weight:700;font-size:.85rem}'
+    + '#onl .q{font-size:1.12rem;font-weight:700;line-height:1.9;margin:4px 0 14px;text-align:center}'
+    + '#onl .bar{height:8px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden;margin:0 0 14px}'
+    + '#onl .bar i{display:block;height:100%;background:linear-gradient(90deg,#f3d58a,#c8932a);width:100%;transition:width .3s linear}'
+    + '#onl .opt{display:block;width:100%;padding:16px;border-radius:16px;border:1px solid rgba(255,255,255,.14);background:#12251c;color:#eaf3ee;'
+    + 'font:inherit;font-size:1.05rem;font-weight:700;margin-bottom:10px;cursor:pointer}'
+    + '#onl .opt.ok{border-color:#2fa46b;background:rgba(47,164,107,.18)}'
+    + '#onl .opt.no{border-color:#b4463f;background:rgba(180,70,63,.16)}'
+    + '#onl .opt.pick{border-color:#e0b252}'
+    + '#onl .pill{display:inline-block;padding:5px 12px;border-radius:99px;background:rgba(224,178,82,.14);color:#f3d58a;font-size:.8rem;font-weight:700}'
+    + '#onl .tbl{width:100%;border-collapse:collapse;font-size:.92rem}'
+    + '#onl .tbl th,#onl .tbl td{padding:9px 6px;text-align:right;border-bottom:1px solid rgba(255,255,255,.07)}'
+    + '#onl .tbl th{color:#93b3a2;font-weight:600;font-size:.8rem}'
+    + '#onl .stat{display:flex;gap:10px;margin-bottom:12px}#onl .stat>div{flex:1;background:#0f2018;border:1px solid rgba(224,178,82,.18);border-radius:16px;padding:12px;text-align:center}'
+    + '#onl .stat b{display:block;font-size:1.4rem;color:#f3d58a}#onl .stat span{font-size:.75rem;color:#93b3a2}'
+    + '#onl .lb{margin:6px 0 16px}'
+    + '.rq-onl-btn{width:100%}';
+
+  /* ---------------- shell ---------------- */
+  function shell() {
+    var el = $('#onl');
+    if (el) return el;
+    var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+    el = document.createElement('div');
+    el.id = 'onl';
+    el.innerHTML = '<div class="wrap"><div class="top"><h2 id="onlTitle">لعب أونلاين</h2><button class="x" id="onlClose" aria-label="قفل">×</button></div><div id="onlBody"></div></div>';
+    document.body.appendChild(el);
+    el.addEventListener('click', function (e) {
+      var t = e.target.closest('[data-o]');
+      if (!t) return;
+      var a = t.getAttribute('data-o');
+      if (a === 'close') return close();
+      if (a === 'create') return doCreate();
+      if (a === 'join') return doJoin();
+      if (a === 'start') return hostStart();
+      if (a === 'next') return hostNext();
+      if (a === 'finish') return hostFinish();
+      if (a === 'answer') return doAnswer(Number(t.getAttribute('data-v')));
+      if (a === 'lb') return showLeaderboard();
+      if (a === 'leave') return leaveRoom();
+      if (a === 'back') { S.screen = 'entry'; return draw(); }
+    });
+    return el;
+  }
+
+  function open() {
+    var el = shell();
+    el.classList.add('on');
+    document.documentElement.style.overflow = 'hidden';
+    S.screen = S.me && S.me.code ? 'room' : 'entry';
+    draw();
+    poll(true);
+  }
+  function close() {
+    var el = $('#onl');
+    if (el) el.classList.remove('on');
+    document.documentElement.style.overflow = '';
+    stop();
+  }
+  function stop() { if (S.timer) { clearInterval(S.timer); S.timer = null; } }
+
+  /* ---------------- screens ---------------- */
+  function draw() {
+    var b = $('#onlBody'); if (!b) return;
+    var t = $('#onlTitle');
+    if (S.screen === 'entry') { t.textContent = 'لعب أونلاين'; b.innerHTML = vEntry(); return; }
+    if (S.screen === 'lb') { t.textContent = 'الترتيب'; b.innerHTML = vLeaderboard(); return; }
+    t.textContent = 'غرفة ' + (S.state && S.state.code ? S.state.code : (S.me && S.me.code) || '');
+    b.innerHTML = vRoom();
+  }
+
+  function vEntry() {
+    var nm = (S.me && S.me.name) || '';
+    return '<div class="card">'
+      + '<label>اسمك</label><input id="onlName" value="' + esc(nm) + '" placeholder="اكتب اسمك" maxlength="24">'
+      + '<button class="btn gold" data-o="create">اعمل غرفة وابعت الكود للفريق</button>'
+      + '</div>'
+      + '<div class="card">'
+      + '<label>كود الغرفة</label><input id="onlCode" placeholder="مثال: K7M2P" maxlength="6" style="letter-spacing:.2em;text-align:center;font-weight:800;text-transform:uppercase">'
+      + '<button class="btn" data-o="join">ادخل الغرفة</button>'
+      + '</div>'
+      + '<div class="card"><div class="mut">اللعب الأونلاين محتاج إنترنت. الأوضاع التانية (فردي، جماعي، فريقين) شغالة من غير إنترنت زي ما هي.</div>'
+      + '<button class="btn" data-o="lb" style="margin-top:12px">شوف الترتيب</button></div>'
+      + (S.err ? '<div class="card" style="border-color:#b4463f"><div class="mut" style="color:#f0b4ae">' + esc(S.err) + '</div></div>' : '');
+  }
+
+  function vRoom() {
+    var st = S.state;
+    if (!st) return '<div class="card"><div class="mut">بيتحمّل…</div></div>';
+    var isHost = !!(S.me && S.me.hostToken);
+    if (st.status === 'lobby') {
+      var list = (st.players || []).map(function (p, i) {
+        return '<div class="pl"><span class="av">' + esc(String(p.name).slice(0, 1)) + '</span><span class="nm">' + esc(p.name) + '</span></div>';
+      }).join('') || '<div class="mut">لسه محدش دخل</div>';
+      return '<div class="card"><div class="mut">كود الغرفة</div><div class="code">' + esc(st.code) + '</div>'
+        + '<div class="mut">ابعت الكود ده للفريق يدخلوا بيه</div></div>'
+        + '<div class="card"><div style="display:flex;justify-content:space-between;margin-bottom:8px"><b>اللاعبين</b><span class="pill">' + ar((st.players || []).length) + '</span></div>' + list + '</div>'
+        + (isHost ? '<button class="btn gold" data-o="start"' + ((st.players || []).length ? '' : ' disabled') + '>ابدأ الأسئلة</button>'
+          : '<div class="card"><div class="mut">مستنيين المضيف يبدأ…</div></div>')
+        + '<button class="btn" data-o="leave">خروج من الغرفة</button>';
+    }
+    if (st.status === 'question' || st.status === 'reveal') {
+      var q = st.question || { text: '', options: [] };
+      var reveal = st.status === 'reveal';
+      var mine = st.myAnswer;
+      var pct = reveal ? 0 : Math.max(0, Math.min(100, Math.round((st.leftMs / Math.max(1, st.duration * 1000)) * 100)));
+      var opts = (q.options || []).map(function (o, i) {
+        var cls = 'opt';
+        if (reveal && st.correct != null) { if (i === st.correct) cls += ' ok'; else if (mine && mine.choice === i) cls += ' no'; }
+        else if (mine && mine.choice === i) cls += ' pick';
+        var dis = (reveal || mine || !S.me || S.me.hostToken) ? ' disabled' : '';
+        return '<button class="' + cls + '" data-o="answer" data-v="' + i + '"' + dis + '>' + esc(o) + '</button>';
+      }).join('');
+      var scores = (st.players || []).map(function (p) {
+        return '<div class="pl"><span class="av">' + esc(String(p.name).slice(0, 1)) + '</span><span class="nm">' + esc(p.name) + '</span><span class="sc">' + ar(p.score) + '</span></div>';
+      }).join('');
+      return '<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">'
+        + '<span class="pill">سؤال ' + ar(st.qIndex) + '</span><span class="mut" id="onlLeft">' + (reveal ? 'خلص الوقت' : Math.ceil(st.leftMs / 1000) + ' ثانية') + '</span></div>'
+        + '<div class="q">' + esc(q.text) + '</div>'
+        + '<div class="bar"><i id="onlBar" style="width:' + pct + '%"></i></div>'
+        + opts
+        + (reveal && st.explain ? '<div class="card" style="margin:12px 0 0;background:#0b1a13"><div class="mut" style="text-align:right">' + esc(st.explain) + '</div></div>' : '')
+        + (mine ? '<div class="mut" style="margin-top:10px">' + (mine.correct ? 'إجابة صح ✓' : 'إجابة خطأ ✗') + '</div>' : '')
+        + '<div class="mut" style="margin-top:10px">جاوب ' + ar(st.answered) + ' من ' + ar((st.players || []).length) + '</div>'
+        + '</div>'
+        + '<div class="card"><div style="display:flex;justify-content:space-between;margin-bottom:6px"><b>النقاط</b><span class="pill">' + ar(st.players ? st.players.length : 0) + ' لاعب</span></div>' + scores + '</div>'
+        + (isHost ? (reveal
+          ? '<button class="btn gold" data-o="' + (st.qIndex >= TOTAL_Q ? 'finish' : 'next') + '">' + (st.qIndex >= TOTAL_Q ? 'اعرض النتيجة النهائية' : 'السؤال اللي بعده') + '</button>'
+          : '<button class="btn" data-o="next" style="opacity:.6">استنى الوقت يخلص…</button>')
+          : '')
+        + '<button class="btn" data-o="leave">خروج</button>';
+    }
+    if (st.status === 'results') {
+      var rk = st.players || [];
+      var rows = rk.map(function (p, i) {
+        return '<tr><td>' + ar(i + 1) + '</td><td>' + esc(p.name) + '</td><td><b>' + ar(p.score) + '</b></td><td>' + ar(p.correct) + '</td><td>' + ar(p.wrong) + '</td></tr>';
+      }).join('');
+      return '<div class="card"><div style="text-align:center;font-weight:800;font-size:1.1rem;color:#f3d58a;margin-bottom:10px">'
+        + (rk.length ? 'الفايز: ' + esc(rk[0].name) : 'خلصت') + '</div>'
+        + '<table class="tbl"><thead><tr><th>#</th><th>اللاعب</th><th>النقاط</th><th>صح</th><th>خطأ</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+        + '<button class="btn" data-o="lb">شوف الترتيب العام</button>'
+        + '<button class="btn" data-o="leave">غرفة تانية</button>';
+    }
+    return '<div class="card"><div class="mut">…</div></div>';
+  }
+
+  function vLeaderboard() {
+    if (!S.lb) return '<div class="card"><div class="mut">بيتحمّل…</div></div>';
+    var d = S.lb;
+    var g = (d.topGames || []).map(function (x, i) { return '<tr><td>' + ar(i + 1) + '</td><td>' + esc(x.name) + '</td><td><b>' + ar(x.games) + '</b></td></tr>'; }).join('') || '<tr><td colspan="3" class="mut">لسه مفيش لعب أونلاين</td></tr>';
+    var c = (d.topCorrect || []).map(function (x, i) { return '<tr><td>' + ar(i + 1) + '</td><td>' + esc(x.name) + '</td><td><b>' + ar(x.correct) + '</b></td></tr>'; }).join('') || '<tr><td colspan="3" class="mut">لسه مفيش إجابات صح</td></tr>';
+    return '<div class="stat"><div><b>' + ar(d.users) + '</b><span>لاعب</span></div><div><b>' + ar(d.games) + '</b><span>لعبة خلصت</span></div></div>'
+      + '<div class="card"><b style="display:block;margin-bottom:8px">أكتر اللي بيلعبوا</b><table class="tbl"><thead><tr><th>#</th><th>اللاعب</th><th>ألعاب</th></tr></thead><tbody>' + g + '</tbody></table></div>'
+      + '<div class="card"><b style="display:block;margin-bottom:8px">أكتر اللي بيحلوا صح</b><table class="tbl"><thead><tr><th>#</th><th>اللاعب</th><th>صح</th></tr></thead><tbody>' + c + '</tbody></table></div>'
+      + '<button class="btn" data-o="back">رجوع</button>';
+  }
+
+  /* ---------------- actions ---------------- */
+  function name() {
+    var el = $('#onlName');
+    var v = el ? String(el.value || '').trim() : (S.me && S.me.name) || '';
+    if (v.length < 2) { S.err = 'اكتب اسمك الأول (حرفين على الأقل)'; draw(); return null; }
+    S.err = null;
+    return v.slice(0, 24);
+  }
+
+  function doCreate() {
+    var nm = name(); if (!nm) return;
+    if (S.busy) return; S.busy = true;
+    post('/api/quiz/create', { name: nm, duration: 20 }).then(function (r) {
+      S.busy = false;
+      if (!r.code) { S.err = r.message || 'مقدرتش أعمل غرفة'; return draw(); }
+      S.me = { name: nm, code: r.code, hostToken: r.hostToken, duration: r.duration };
+      save(S.me);
+      S.screen = 'room'; S.state = null;
+      draw(); poll(true);
+    }).catch(function () { S.busy = false; S.err = 'النت وقع، جرّب تاني'; draw(); });
+  }
+
+  function doJoin() {
+    var nm = name(); if (!nm) return;
+    var el = $('#onlCode');
+    var code = el ? String(el.value || '').trim().toUpperCase() : '';
+    if (code.length < 4) { S.err = 'اكتب كود الغرفة'; return draw(); }
+    if (S.busy) return; S.busy = true;
+    post('/api/quiz/join', { code: code, name: nm }).then(function (r) {
+      S.busy = false;
+      if (!r.token) { S.err = r.message || 'مقدرتش أدخل الغرفة'; return draw(); }
+      S.me = { name: nm, code: r.code, playerToken: r.token };
+      save(S.me);
+      S.screen = 'room'; S.state = null;
+      draw(); poll(true);
+    }).catch(function () { S.busy = false; S.err = 'النت وقع، جرّب تاني'; draw(); });
+  }
+
+  function doAnswer(choice) {
+    if (!S.me || !S.me.playerToken || S.busy) return;
+    S.busy = true;
+    post('/api/quiz/answer', { code: S.me.code, token: S.me.playerToken, choice: choice }).then(function (r) {
+      S.busy = false;
+      if (r.error && r.error !== 'already') { /* الوقت خلص أو اتقفل */ }
+      poll(true);
+    }).catch(function () { S.busy = false; });
+  }
+
+  function nextQuestion() {
+    var bank = window.TFB || [];
+    if (!bank.length) return null;
+    var order = S.order;
+    if (!order || !order.length) {
+      order = [];
+      for (var i = 0; i < bank.length; i++) order.push(i);
+      for (var j = order.length - 1; j > 0; j--) { var k = Math.floor(Math.random() * (j + 1)); var t = order[j]; order[j] = order[k]; order[k] = t; }
+      S.order = order;
+    }
+    var idx = order[S.qIndex % order.length];
+    S.qIndex++;
+    var it = bank[idx] || {};
+    return { text: it.s || '', options: ['صح', 'خطأ'], correct: it.v ? 0 : 1, explain: it.w || '' };
+  }
+
+  function hostStart() {
+    if (!S.me || !S.me.hostToken || S.busy) return;
+    S.qIndex = 0; S.order = null;
+    var q = nextQuestion();
+    if (!q) { S.err = 'بنك الأسئلة مش محمّل'; return draw(); }
+    S.busy = true;
+    post('/api/quiz/host', { code: S.me.code, token: S.me.hostToken, action: 'start', question: q, duration: (S.me.duration || 20) }).then(function () {
+      S.busy = false; poll(true);
+    }).catch(function () { S.busy = false; });
+  }
+
+  function hostNext() {
+    if (!S.me || !S.me.hostToken || S.busy) return;
+    var q = nextQuestion();
+    if (!q) return;
+    S.busy = true;
+    post('/api/quiz/host', { code: S.me.code, token: S.me.hostToken, action: 'next', question: q }).then(function () {
+      S.busy = false; poll(true);
+    }).catch(function () { S.busy = false; });
+  }
+
+  function hostFinish() {
+    if (!S.me || !S.me.hostToken) return;
+    post('/api/quiz/host', { code: S.me.code, token: S.me.hostToken, action: 'finish' }).then(function () { poll(true); });
+  }
+
+  function leaveRoom() {
+    if (S.me && S.me.hostToken) {
+      post('/api/quiz/host', { code: S.me.code, token: S.me.hostToken, action: 'close' }).catch(function () {});
+    }
+    S.me = null; save(null); S.state = null; S.screen = 'entry'; stop();
+    draw();
+  }
+
+  function showLeaderboard() {
+    S.screen = 'lb'; draw();
+    get('/api/quiz/leaderboard').then(function (r) { S.lb = r; if (S.screen === 'lb') draw(); }).catch(function () {});
+  }
+
+  /* ---------------- polling ---------------- */
+  function poll(now) {
+    if (!S.me || !S.me.code) return;
+    if (!S.timer) S.timer = setInterval(function () { poll(false); }, TICK);
+    if (now) tick();
+  }
+  function tick() {
+    if (!S.me || !S.me.code) return;
+    var tok = S.me.hostToken || S.me.playerToken || '';
+    get('/api/quiz/state?code=' + encodeURIComponent(S.me.code) + '&token=' + encodeURIComponent(tok)).then(function (st) {
+      if (st.error === 'no_room' || st.error === 'bad_token') {
+        S.me = null; save(null); S.state = null; S.screen = 'entry'; stop(); S.err = 'الغرفة اتقفلت'; draw(); return;
+      }
+      var prev = S.state;
+      S.state = st;
+      if ($('#onl') && $('#onl').classList.contains('on')) {
+        if (!prev || prev.status !== st.status || prev.qIndex !== st.qIndex || (prev.players || []).length !== (st.players || []).length || prev.answered !== st.answered || prev.myAnswer !== st.myAnswer) draw();
+        else updateClock(st);
+      }
+    }).catch(function () {});
+  }
+  function updateClock(st) {
+    var left = st.endsAt ? Math.max(0, Date.parse(st.endsAt) - Date.now()) : st.leftMs || 0;
+    var el = $('#onlLeft'), bar = $('#onlBar');
+    if (el) el.textContent = st.status === 'question' ? Math.ceil(left / 1000) + ' ثانية' : 'خلص الوقت';
+    if (bar) bar.style.width = Math.max(0, Math.min(100, Math.round((left / Math.max(1, st.duration * 1000)) * 100))) + '%';
+  }
+
+  /* ---------------- home button ---------------- */
+  function injectButton() {
+    var app = document.getElementById('app');
+    if (!app) return;
+    if (document.querySelector('.rq-onl-btn')) return;
+    var host = app.querySelector('.ctas') || app.querySelector('.links') || app.querySelector('.modes');
+    if (!host) return;
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn rq-onl-btn';
+    b.setAttribute('data-onl', '1');
+    b.style.marginTop = '10px';
+    b.innerHTML = '<span aria-hidden="true">◎</span> لعب أونلاين — غرفة مع الفريق';
+    b.addEventListener('click', function (e) { e.preventDefault(); open(); });
+    if (host.classList.contains('ctas')) host.parentNode.insertBefore(b, host.nextSibling);
+    else host.appendChild(b);
+  }
+
+  function watch() {
+    injectButton();
+    var app = document.getElementById('app');
+    if (app && 'MutationObserver' in window) {
+      new MutationObserver(function () { injectButton(); }).observe(app, { childList: true, subtree: false });
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', watch);
+  else watch();
+  window.RQOnline = { open: open, close: close };
+})();
+
+</script>
 </body>
 </html>
