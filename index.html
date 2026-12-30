@@ -211,7 +211,7 @@ table.tb td:first-child,table.tb th:first-child{text-align:start}
   <div style="margin-top:4px;font-size:.78rem">الأسئلة للتسلية والتعلم، وللفتوى يُرجع إلى أهل العلم.</div>
 </footer>
 <div id="layer"></div>
-<script src="questions.js?v=expand3"></script>
+<script src="questions.js?v=expand5"></script>
 <script>
 (function(){
 'use strict';
@@ -1520,8 +1520,12 @@ render();
     var d = S.lb;
     var g = (d.topGames || []).map(function (x, i) { return '<tr><td>' + ar(i + 1) + '</td><td>' + esc(x.name) + '</td><td><b>' + ar(x.games) + '</b></td></tr>'; }).join('') || '<tr><td colspan="3" class="mut">لسه مفيش لعب</td></tr>';
     var c = (d.topCorrect || []).map(function (x, i) { return '<tr><td>' + ar(i + 1) + '</td><td>' + esc(x.name) + '</td><td><b>' + ar(x.correct) + '</b></td></tr>'; }).join('') || '<tr><td colspan="3" class="mut">لسه مفيش إجابات</td></tr>';
+    var sc = (d.topScores || []).map(function (x, i) { return '<tr><td>' + ar(i + 1) + '</td><td>' + esc(x.name) + '</td><td><b>' + ar(x.score) + '</b></td></tr>'; }).join('') || '<tr><td colspan="3" class="mut">لسه مفيش نتايج</td></tr>';
+    var wn = (d.topWins || []).map(function (x, i) { return '<tr><td>' + ar(i + 1) + '</td><td>' + esc(x.name) + '</td><td><b>' + ar(x.wins) + '</b></td></tr>'; }).join('') || '<tr><td colspan="3" class="mut">لسه مفيش فوز</td></tr>';
     return '<div class="stat"><div><b>' + ar(d.users) + '</b><span>لاعب</span></div><div><b>' + ar(d.games) + '</b><span>لعبة خلصت</span></div></div>'
       + '<div class="card"><b style="display:block;margin-bottom:6px">أكتر اللي بيلعبوا</b><table class="tbl"><thead><tr><th>#</th><th>اللاعب</th><th>ألعاب</th></tr></thead><tbody>' + g + '</tbody></table></div>'
+      + '<div class="card"><b style="display:block;margin-bottom:6px">أعلى النتايج في لعبة واحدة</b><table class="tbl"><thead><tr><th>#</th><th>اللاعب</th><th>النقاط</th></tr></thead><tbody>' + sc + '</tbody></table></div>'
+      + '<div class="card"><b style="display:block;margin-bottom:6px">أكتر اللاعبين فوزًا</b><table class="tbl"><thead><tr><th>#</th><th>اللاعب</th><th>فوز</th></tr></thead><tbody>' + wn + '</tbody></table></div>'
       + '<div class="card"><b style="display:block;margin-bottom:6px">أكتر اللي بيحلوا صح</b><table class="tbl"><thead><tr><th>#</th><th>اللاعب</th><th>صح</th></tr></thead><tbody>' + c + '</tbody></table></div>'
       + '<button class="btn" data-o="home">رجوع</button>';
   }
