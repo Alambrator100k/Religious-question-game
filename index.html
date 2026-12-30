@@ -211,7 +211,7 @@ table.tb td:first-child,table.tb th:first-child{text-align:start}
   <div style="margin-top:4px;font-size:.78rem">الأسئلة للتسلية والتعلم، وللفتوى يُرجع إلى أهل العلم.</div>
 </footer>
 <div id="layer"></div>
-<script src="questions.js?v=notif1"></script>
+<script src="questions.js?v=share1"></script>
 <script>
 (function(){
 'use strict';
@@ -1065,7 +1065,7 @@ render();
   function load() { try { return JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { return null; } }
   function save(o) { try { if (o) localStorage.setItem(LS, JSON.stringify(o)); else localStorage.removeItem(LS); } catch (e) {} }
 
-  var S = { me: load(), state: null, timer: null, busy: false, order: null, qIndex: 0, screen: 'auth', err: null, lb: null, sig: '', reactFor: null, mine: null, turnMode: true, speedMode: false, chatDraft: '', lit: false, notifs: [], notifOpen: false, unread: 0 };
+  var S = { me: load(), state: null, timer: null, busy: false, order: null, qIndex: 0, screen: 'auth', err: null, lb: null, sig: '', reactFor: null, mine: null, turnMode: true, speedMode: false, chatDraft: '', lit: false, notifs: [], notifOpen: false, unread: 0, copyMsg: '' };
 
   function post(path, body) {
     return fetch(API + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) })
@@ -1164,6 +1164,22 @@ render();
       if (a === 'chatsend') return sendChat();
       if (a === 'lamp') { S.lit = !S.lit; try { localStorage.setItem('rq.onl.lit', S.lit ? '1' : '0'); } catch (e) {} return draw(); }
       if (a === 'notifs') { S.notifOpen = !S.notifOpen; if (S.notifOpen) S.unread = 0; return draw(); }
+      if (a === 'copycode') {
+        var code = (S.state && S.state.code) || (S.me && S.me.code) || '';
+        S.copyMsg = '';
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(code).then(function () { S.copyMsg = 'اتنسخ الكود ✓'; if (S.screen === 'room') draw(); }).catch(function () { S.copyMsg = 'الكود: ' + code; draw(); });
+          } else { S.copyMsg = 'الكود: ' + code; }
+        } catch (e) { S.copyMsg = 'الكود: ' + code; }
+        return draw();
+      }
+      if (a === 'sharecode') {
+        var c2 = (S.state && S.state.code) || (S.me && S.me.code) || '';
+        var txt = 'تعالى نلعب رمضان كويز — كود الغرفة: ' + c2 + '\nhttps://alambrator100k.github.io/Religious-question-game/';
+        try { window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank'); } catch (e) {}
+        return;
+      }
       if (a === 'forgot') { S.screen = 'forgot'; S.fgMsg = ''; return draw(); }
       if (a === 'fgask') return doForgot();
       if (a === 'fgreset') return doReset();
@@ -1306,7 +1322,11 @@ render();
       var cap = st.mode === 'solo' ? 1 : (st.mode === 'team2' ? 2 : 4);
       var list = (st.players || []).map(function (p) { return playerRow(st, p, { score: false }); }).join('') || '<div class="mut">لسه محدش دخل</div>';
       return errBox + '<div class="card"><div class="mut">كود الغرفة</div><div class="code">' + esc(st.code) + '</div>'
-        + '<div class="mut">' + (st.mode === 'solo' ? 'غرفة فردية' : (st.mode === 'team2' ? 'فريق ٢ لاعبين' : 'فريق ٤ لاعبين')) + ' • ' + ar((st.players || []).length) + ' من ' + ar(cap) + '</div></div>'
+        + '<div class="mut">' + (st.mode === 'solo' ? 'غرفة فردية' : (st.mode === 'team2' ? 'فريق ٢ لاعبين' : 'فريق ٤ لاعبين')) + ' • ' + ar((st.players || []).length) + ' من ' + ar(cap) + '</div>'
+        + '<div class="row" style="margin-top:10px"><button class="btn sm" data-o="copycode" style="margin:0">انسخ الكود</button>'
+        + '<button class="btn sm" data-o="sharecode" style="margin:0">ابعت واتساب</button></div>'
+        + (S.copyMsg ? '<div class="mut" style="margin-top:6px">' + esc(S.copyMsg) + '</div>' : '')
+        + '</div>'
         + '<div class="card">' + list + '</div>'
         + (isHost ? '<div class="chips" style="justify-content:center;margin-bottom:10px">'
           + '<button class="chip' + (S.turnMode ? ' on' : '') + '" data-o="turntoggle">دور لكل لاعب</button>'
