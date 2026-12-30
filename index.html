@@ -1065,7 +1065,7 @@ render();
   function load() { try { return JSON.parse(localStorage.getItem(LS) || 'null'); } catch (e) { return null; } }
   function save(o) { try { if (o) localStorage.setItem(LS, JSON.stringify(o)); else localStorage.removeItem(LS); } catch (e) {} }
 
-  var S = { me: load(), state: null, timer: null, busy: false, order: null, qIndex: 0, screen: 'auth', err: null, lb: null, sig: '', reactFor: null, mine: null, turnMode: true, speedMode: false };
+  var S = { me: load(), state: null, timer: null, busy: false, order: null, qIndex: 0, screen: 'auth', err: null, lb: null, sig: '', reactFor: null, mine: null, turnMode: true, speedMode: false, chatDraft: '', lit: false };
 
   function post(path, body) {
     return fetch(API + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) })
@@ -1122,7 +1122,7 @@ render();
     + '#onl .seg{display:flex;gap:6px;margin-bottom:10px}'
     + '#onl .seg button{flex:1;padding:10px 6px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:#0b1a13;color:#93b3a2;font:inherit;font-size:.85rem;font-weight:700;cursor:pointer}'
     + '#onl .seg button.on{background:#e0b252;color:#1a1206;border-color:#e0b252}'
-    + '#onl .lvl{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;flex:0 0 auto;background:linear-gradient(160deg,#e0b252,#b8892f);color:#1a1206;font-weight:800;font-size:1.15rem;line-height:1}'    + '#onl .xpbar{height:9px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden}'    + '#onl .xpbar i{display:block;height:100%;background:linear-gradient(90deg,#2fa46b,#e0b252);border-radius:99px}'    + '#onl .achs{display:grid;grid-template-columns:1fr 1fr;gap:7px}'    + '#onl .ach{border:1px solid rgba(255,255,255,.09);border-radius:13px;padding:9px 10px;background:#0b1a13;opacity:.45}'    + '#onl .ach.on{opacity:1;border-color:rgba(224,178,82,.5);background:#14261b}'    + '#onl .ach b{display:block;font-size:.82rem;font-weight:700;color:#eaf3ee}'    + '#onl .ach.on b{color:#f3d58a}'    + '#onl .ach small{display:block;font-size:.7rem;color:#93b3a2;margin-top:2px;line-height:1.5}'    + '.rq-onl-btn{width:100%}';
+    + '#onl .lvl{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;flex:0 0 auto;background:linear-gradient(160deg,#e0b252,#b8892f);color:#1a1206;font-weight:800;font-size:1.15rem;line-height:1}'    + '#onl .xpbar{height:9px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden}'    + '#onl .xpbar i{display:block;height:100%;background:linear-gradient(90deg,#2fa46b,#e0b252);border-radius:99px}'    + '#onl .achs{display:grid;grid-template-columns:1fr 1fr;gap:7px}'    + '#onl .ach{border:1px solid rgba(255,255,255,.09);border-radius:13px;padding:9px 10px;background:#0b1a13;opacity:.45}'    + '#onl .ach.on{opacity:1;border-color:rgba(224,178,82,.5);background:#14261b}'    + '#onl .ach b{display:block;font-size:.82rem;font-weight:700;color:#eaf3ee}'    + '#onl .ach.on b{color:#f3d58a}'    + '#onl .ach small{display:block;font-size:.7rem;color:#93b3a2;margin-top:2px;line-height:1.5}'    + '#onl.lit{background:radial-gradient(135% 70% at 50% -12%,#1d3f2c 0%,#102519 42%,#08150f 100%)}'    + '#onl.lit .card{box-shadow:0 0 0 1px rgba(224,178,82,.08),0 8px 22px rgba(0,0,0,.28)}'    + '#onl .chat{max-height:150px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;margin-bottom:8px;padding:2px}'    + '#onl .chat .m{font-size:.85rem;line-height:1.6;color:#d7e6dc;word-break:break-word}'    + '#onl .chat .m b{color:#f3d58a;font-weight:700;margin-inline-end:5px}'    + '#onl .chatin{display:flex;gap:6px;align-items:stretch}'    + '#onl .chatin input{margin-bottom:0;flex:1;padding:10px 12px;font-size:.92rem}'    + '.rq-onl-btn{width:100%}';
 
   function shell() {
     var el = $('#onl');
@@ -1130,8 +1130,12 @@ render();
     var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     el = document.createElement('div');
     el.id = 'onl';
-    el.innerHTML = '<div class="wrap"><div class="top"><button class="x" data-o="back" aria-label="رجوع">‹</button><h2 id="onlTitle">لعب أونلاين</h2><button class="x" data-o="close" aria-label="قفل">×</button></div><div id="onlBody"></div></div>';
+    el.innerHTML = '<div class="wrap"><div class="top"><button class="x" data-o="back" aria-label="رجوع">‹</button><h2 id="onlTitle">لعب أونلاين</h2><button class="x" data-o="lamp" id="onlLamp" aria-label="الإضاءة" title="الإضاءة">☀</button><button class="x" data-o="close" aria-label="قفل">×</button></div><div id="onlBody"></div></div>';
     document.body.appendChild(el);
+    el.addEventListener('input', function (e) { if (e.target && e.target.id === 'chatTxt') S.chatDraft = e.target.value; });
+    el.addEventListener('keydown', function (e) {
+      if (e.target && e.target.id === 'chatTxt' && (e.key === 'Enter' || e.keyCode === 13)) { e.preventDefault(); sendChat(); }
+    });
     el.addEventListener('click', function (e) {
       var t = e.target.closest('[data-o]');
       if (!t) return;
@@ -1157,6 +1161,8 @@ render();
       if (a === 'react') return sendReact(t.getAttribute('data-k'));
       if (a === 'home') { S.screen = 'entry'; return draw(); }
       if (a === 'profile') return openProfile();
+      if (a === 'chatsend') return sendChat();
+      if (a === 'lamp') { S.lit = !S.lit; try { localStorage.setItem('rq.onl.lit', S.lit ? '1' : '0'); } catch (e) {} return draw(); }
       if (a === 'forgot') { S.screen = 'forgot'; S.fgMsg = ''; return draw(); }
       if (a === 'fgask') return doForgot();
       if (a === 'fgreset') return doReset();
@@ -1198,6 +1204,11 @@ render();
   function draw() {
     var b = $('#onlBody'); if (!b) return;
     var t = $('#onlTitle');
+    var hadChatFocus = !!(document.activeElement && document.activeElement.id === 'chatTxt');
+    var root = $('#onl');
+    if (root) root.classList.toggle('lit', !!S.lit);
+    var lamp = $('#onlLamp');
+    if (lamp) lamp.textContent = S.lit ? '☀' : '☾';
     if (S.screen === 'auth') { t.textContent = 'لعب أونلاين'; b.innerHTML = vAuth(); return; }
     if (S.screen === 'entry') { t.textContent = 'غرفة جديدة'; b.innerHTML = vEntry(); return; }
     if (S.screen === 'lb') { t.textContent = 'الترتيب'; b.innerHTML = vLeaderboard(); return; }
@@ -1205,6 +1216,7 @@ render();
     if (S.screen === 'forgot') { t.textContent = 'استعادة الحساب'; b.innerHTML = vForgot(); return; }
     t.textContent = 'غرفة ' + ((S.state && S.state.code) || (S.me && S.me.code) || '');
     b.innerHTML = vRoom();
+    if (hadChatFocus) { var ci = $('#chatTxt'); if (ci) { try { ci.focus(); } catch (e) {} } }
   }
 
   function vAuth() {
@@ -1258,6 +1270,30 @@ render();
       }).join('') + '</div>' : '');
   }
 
+  function chatCard(st) {
+    var ms = (st.chat || []).slice(-8).map(function (m) {
+      return '<div class="m"><b>' + esc(m.name) + '</b>' + esc(m.text) + '</div>';
+    }).join('') || '<div class="mut">لسه مفيش رسايل — اكتب أول واحدة</div>';
+    return '<div class="card"><div style="font-weight:700;margin-bottom:6px">دردشة الغرفة</div>'
+      + '<div class="chat" id="chatBox">' + ms + '</div>'
+      + '<div class="chatin"><input id="chatTxt" maxlength="120" placeholder="اكتب رسالة قصيرة…" value="' + esc(S.chatDraft || '') + '">'
+      + '<button class="btn sm" style="width:auto;margin:0;padding:10px 14px" data-o="chatsend">بعت</button></div></div>';
+  }
+
+  function sendChat() {
+    var el = $('#chatTxt');
+    var text = ((el && el.value) || S.chatDraft || '').trim();
+    if (!text || !S.me || !S.me.code) return;
+    S.chatDraft = '';
+    if (el) el.value = '';
+    var tok = S.me.hostToken || S.me.playerToken || S.me.token || '';
+    post('/api/quiz/chat', { code: S.me.code, token: tok, text: text }).then(function (r) {
+      if (!r.ok && r.message) { S.err = r.message; }
+      else S.err = null;
+      tick();
+    }).catch(function () { S.err = 'النت وقع، جرّب تاني'; draw(); });
+  }
+
   function vRoom() {
     var st = S.state;
     var errBox = S.err ? '<div class="card" style="border-color:#b4463f"><div class="mut" style="color:#f0b4ae">' + esc(S.err) + '</div></div>' : '';
@@ -1275,6 +1311,7 @@ render();
           + '</div>'
           + '<button class="btn gold" data-o="start"' + ((st.players || []).length ? '' : ' disabled') + '>ابدأ الأسئلة</button>'
           : '<div class="card"><div class="mut">مستنيين المضيف يبدأ…</div></div>')
+        + chatCard(st)
         + '<button class="btn" data-o="leave">خروج من الغرفة</button>';
     }
     if (st.status === 'question' || st.status === 'reveal') {
@@ -1309,6 +1346,7 @@ render();
           ? '<button class="btn gold" data-o="' + (st.qIndex >= TOTAL_Q ? 'finish' : 'next') + '">' + (st.qIndex >= TOTAL_Q ? 'اعرض النتيجة' : 'السؤال اللي بعده') + '</button>'
           : '<button class="btn" disabled>استنى الوقت يخلص…</button>')
           : '')
+        + chatCard(st)
         + '<button class="btn" data-o="leave">خروج</button>';
     }
     if (st.status === 'results') {
@@ -1321,6 +1359,7 @@ render();
         + '<table class="tbl"><thead><tr><th>#</th><th>اللاعب</th><th>النقاط</th><th>صح</th></tr></thead><tbody>' + rows2 + '</tbody></table></div>'
         + (isHost ? '<button class="btn gold" data-o="rematch">إعادة مباراة بنفس اللاعبين</button>' : '')
         + '<button class="btn" data-o="lb">الترتيب العام</button>'
+        + chatCard(st)
         + '<button class="btn" data-o="leave">غرفة تانية</button>';
     }
     return '<div class="card"><div class="mut">…</div></div>';
@@ -1645,6 +1684,10 @@ render();
     if (!S.me || !S.me.code) return;
     var tok = S.me.hostToken || S.me.playerToken || S.me.token || '';
     get('/api/quiz/state?code=' + encodeURIComponent(S.me.code) + '&token=' + encodeURIComponent(tok)).then(function (st) {
+      if (st.error === 'banned') {
+        S.me.code = null; delete S.me.hostToken; delete S.me.playerToken; save(S.me);
+        S.state = null; S.screen = 'entry'; stop(); S.err = st.message || 'حسابك محظور — كلّم أيمن'; draw(); return;
+      }
       if (st.error === 'no_room' || st.error === 'bad_token') {
         S.me.code = null; delete S.me.hostToken; delete S.me.playerToken; save(S.me);
         S.state = null; S.screen = 'entry'; stop(); S.err = 'الغرفة اتقفلت'; draw(); return;
@@ -1653,7 +1696,7 @@ render();
       S.state = st;
       if (!$('#onl') || !$('#onl').classList.contains('on')) return;
       var sig = [st.status, st.qIndex, (st.players || []).map(function (p) { return p.name + ':' + p.score + ':' + p.team; }).join(','),
-        st.answered, JSON.stringify(st.myAnswer || null), (st.reactions || []).length, S.reactFor || ''].join('|');
+        st.answered, JSON.stringify(st.myAnswer || null), (st.reactions || []).length, (st.chat || []).length, S.reactFor || ''].join('|');
       if (sig !== S.sig) { S.sig = sig; draw(); }
       else updateClock(st);
     }).catch(function () {});
