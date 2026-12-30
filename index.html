@@ -1157,6 +1157,9 @@ render();
       if (a === 'react') return sendReact(t.getAttribute('data-k'));
       if (a === 'home') { S.screen = 'entry'; return draw(); }
       if (a === 'profile') return openProfile();
+      if (a === 'forgot') { S.screen = 'forgot'; S.fgMsg = ''; return draw(); }
+      if (a === 'fgask') return doForgot();
+      if (a === 'fgreset') return doReset();
       if (a === 'pwchange') return changePassword();
       if (a === 'pback') { S.screen = 'entry'; return draw(); }
     });
@@ -1183,6 +1186,7 @@ render();
 
   function back() {
     if (S.screen === 'profile') { S.screen = S.me && S.me.code ? 'room' : 'entry'; return draw(); }
+    if (S.screen === 'forgot') { S.screen = 'auth'; return draw(); }
     if (S.screen === 'lb') { S.screen = S.me && S.me.code ? 'room' : 'entry'; return draw(); }
     if (S.screen === 'entry') { S.screen = 'auth'; return draw(); }
     if (S.screen === 'room') return close(true);
@@ -1198,6 +1202,7 @@ render();
     if (S.screen === 'entry') { t.textContent = 'غرفة جديدة'; b.innerHTML = vEntry(); return; }
     if (S.screen === 'lb') { t.textContent = 'الترتيب'; b.innerHTML = vLeaderboard(); return; }
     if (S.screen === 'profile') { t.textContent = 'حسابي'; b.innerHTML = vProfile(); return; }
+    if (S.screen === 'forgot') { t.textContent = 'استعادة الحساب'; b.innerHTML = vForgot(); return; }
     t.textContent = 'غرفة ' + ((S.state && S.state.code) || (S.me && S.me.code) || '');
     b.innerHTML = vRoom();
   }
@@ -1209,6 +1214,7 @@ render();
       + '<label>كلمة السر</label><input id="aPass" type="password" placeholder="٦ حروف على الأقل">'
       + '<button class="btn gold" data-o="signup">اعمل حساب جديد</button>'
       + '<button class="btn" data-o="login">عندي حساب — دخول</button>'
+      + '<button class="btn sm" style="width:auto;margin:10px auto 0;display:block;padding:6px 12px" data-o="forgot">نسيت كلمة السر؟</button>'
       + '<div class="mut" style="margin-top:10px">الحساب بيخلي نتايجك وترتيبك محفوظين على أي جهاز.</div>'
       + '</div>' + (S.err ? '<div class="card" style="border-color:#b4463f"><div class="mut" style="color:#f0b4ae">' + esc(S.err) + '</div></div>' : '');
   }
@@ -1318,6 +1324,45 @@ render();
         + '<button class="btn" data-o="leave">غرفة تانية</button>';
     }
     return '<div class="card"><div class="mut">…</div></div>';
+  }
+
+  function doForgot() {
+    var id = ($('#fgId') || {}).value || '';
+    if (!id.trim()) { S.fgMsg = 'اكتب اسمك أو إيميلك'; return draw(); }
+    S.fgMsg = 'بنبعت…';
+    draw();
+    post('/api/quiz/forgot', { id: id.trim() }).then(function (r) {
+      S.fgMsg = r.message || 'لو البيانات صح، الطلب وصل لأيمن.';
+      S.fgSent = true;
+      draw();
+    }).catch(function () { S.fgMsg = 'النت وقع، جرّب تاني'; draw(); });
+  }
+
+  function doReset() {
+    var id = ($('#fgId') || {}).value || '';
+    var code = ($('#fgCode') || {}).value || '';
+    var pw = ($('#fgNew') || {}).value || '';
+    if (pw.length < 6) { S.fgMsg = 'كلمة السر الجديدة ٦ حروف على الأقل'; return draw(); }
+    S.fgMsg = 'بنغيّر…';
+    draw();
+    post('/api/quiz/reset', { id: id.trim(), code: code.trim(), new: pw }).then(function (r) {
+      if (r.ok) { S.fgMsg = 'اتغيرت كلمة السر ✓ — ادخل بيها دلوقتي'; S.fgDone = true; return draw(); }
+      S.fgMsg = r.message || 'الكود غلط أو منتهي';
+      draw();
+    }).catch(function () { S.fgMsg = 'النت وقع، جرّب تاني'; draw(); });
+  }
+
+  function vForgot() {
+    return '<div class="card"><div style="font-weight:700;margin-bottom:8px">استعادة كلمة السر</div>'
+      + '<div class="mut" style="margin-bottom:10px">اكتب اسمك أو إيميلك، وأيمن هيبعتلك كود استعادة. بعد ما يوصلك الكود اكتبه هنا مع كلمة السر الجديدة.</div>'
+      + '<label>الاسم أو الإيميل</label><input id="fgId" value="' + esc((S.me && (S.me.name || S.me.email)) || '') + '">'
+      + '<button class="btn" data-o="fgask">ابعت طلب الاستعادة</button>'
+      + '<label style="margin-top:14px">الكود اللي وصلك</label><input id="fgCode" inputmode="numeric" maxlength="6" dir="ltr" placeholder="123456">'
+      + '<label>كلمة السر الجديدة</label><input id="fgNew" type="password" autocomplete="new-password">'
+      + '<button class="btn gold" data-o="fgreset">غيّر كلمة السر بالكود</button>'
+      + (S.fgMsg ? '<div class="mut" style="margin-top:10px">' + esc(S.fgMsg) + '</div>' : '')
+      + '</div>'
+      + '<button class="btn" data-o="pback">رجوع</button>';
   }
 
   function openProfile() {
