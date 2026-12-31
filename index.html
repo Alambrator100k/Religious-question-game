@@ -256,6 +256,47 @@ var ls={get:function(k,d){try{var v=localStorage.getItem('rq.'+k);return v==null
 function shuffle(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
 function fmt(n){return n%1?n.toFixed(1):String(n);}
 function norm(s){return String(s).replace(/[\u064B-\u0652\u0640]/g,'').replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').toLowerCase();}
+/* ---------- تصحيح الإجابة المكتوبة (أسئلة «أكمل») ---------- */
+var ANS_U={واحد:1,واحده:1,اثنان:2,اثنين:2,اثنتان:2,اثنتين:2,ثلاث:3,ثلاثه:3,اربع:4,اربععه:4,خمس:5,خمسه:5,ست:6,سته:6,سبع:7,سبعه:7,ثمان:8,ثمانيه:8,تسع:9,تسعه:9};
+var ANS_T={عشر:10,عشره:10,عشرون:20,عشرين:20,ثلاثون:30,ثلاثين:30,اربعون:40,اربعين:40,خمسون:50,خمسين:50,ستون:60,ستين:60,سبعون:70,سبعين:70,ثمانون:80,ثمانين:80,تسعون:90,تسعين:90};
+var ANS_H={مئه:100,مئتان:200,مئتين:200,مئتا:200,ثلاثمائه:300,اربعمائه:400,خمسمائه:500,ستمائه:600,سبعمائه:700,ثمانمائه:800,تسعمائه:900};
+function ansNorm(v){return String(v==null?'':v).replace(/[\u064B-\u0652\u0670\u0640]/g,'').replace(/[٠-٩]/g,function(d){return String('٠١٢٣٤٥٦٧٨٩'.indexOf(d));}).replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/[^0-9A-Za-z\u0621-\u064A]+/g,' ').trim();}
+function ansWordVal(w){if(ANS_H[w]!=null)return ANS_H[w];if(ANS_T[w]!=null)return ANS_T[w];if(ANS_U[w]!=null)return ANS_U[w];return null;}
+function ansValue(v){
+  var words=ansNorm(v).split(' ').filter(Boolean),total=0,got=0,i,w;
+  for(i=0;i<words.length;i++){
+    w=words[i];
+    if(w==='و')continue;
+    if(w.length>1&&w.charAt(0)==='و')w=w.slice(1);
+    if(/^(الف|آلاف|الاف|ألاف|ألوف|الوف)/.test(w)){total=(total||1)*1000;got++;continue;}
+    var m=/^\d+$/.exec(w);
+    if(m){total+=parseInt(m[0],10);got++;continue;}
+    var val=ansWordVal(w);
+    if(val==null)break;
+    total+=val;got++;
+    if(got>4)break;
+  }
+  if(got)return total;
+  var d=ansNorm(v).match(/\d+/);
+  return d?parseInt(d[0],10):null;
+}
+var ANS_STOP={من:1,في:1,على:1,الذي:1,التي:1,هو:1,هي:1,ما:1,ان:1,او:1,و:1,الى:1,عن:1,مع:1,كان:1,كانت:1,به:1,لها:1,له:1,ثم:1,قد:1,كل:1,هذا:1,هذه:1,ذلك:1,تلك:1};
+function ansWords(s){return ansNorm(s).split(' ').filter(function(w){return w.length>1&&!ANS_STOP[w];});}
+function ansGrade(given,expected){
+  var g=ansNorm(given),e=ansNorm(expected);
+  if(!g)return false;
+  if(g===e)return true;
+  var gv=ansValue(given),ev=ansValue(expected);
+  if(gv!=null&&ev!=null&&gv===ev)return true;
+  if(e&&e.length>=3&&g.indexOf(e)>=0)return true;
+  var gw=ansWords(given),ew=ansWords(expected);
+  if(!gw.length||!ew.length)return false;
+  var hit=0;
+  gw.forEach(function(w){if(ew.indexOf(w)>=0)hit++;});
+  if(gw.length===1)return gw[0].length>=4&&hit===1;
+  return hit/gw.length>=0.6;
+}
+
 function ar(n){return String(n).replace(/\d/g,function(d){return '٠١٢٣٤٥٦٧٨٩'[d];});}
 function clamp(v,a,b){return Math.max(a,Math.min(b,v));}
 
@@ -666,15 +707,13 @@ function stageHtml(){
     }).join('')+'</div>';
   }else{
     if(c.hint)h+='<div class="hint">تلميح: يبدأ بحرف «'+esc(Array.from(q.a)[0])+'» وعدد كلماته '+ar(q.a.split(/\s+/).length)+'</div>';
-    if(c.revealed)h+='<div class="ans pop">'+esc(q.a)+'</div>';
   }
   if(G.phase==='question'){
     if(q.t==='open'){
       if(!c.revealed){
-        h+='<div class="row" style="justify-content:center;margin-top:8px"><button class="btn em lg" data-act="reveal">'+ic('eye',20)+' إظهار الإجابة</button></div>';
+        h+='<div style="margin-top:10px"><input id="ansIn" class="txt" placeholder="اكتب الإجابة هنا" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" style="text-align:center;font-size:1.05rem"></div>';
+        h+='<div class="row" style="justify-content:center;margin-top:10px"><button class="btn gold lg" data-act="ansopen">'+ic('check',20)+' تأكيد الإجابة</button></div>';
         h+='<div class="row" style="justify-content:center;margin-top:10px">'+(c.hint?'':'<button class="btn sm" data-act="hint">'+ic('bulb',16)+' تلميح</button>')+(G.skips>0&&G.qp<G.queue.length?'<button class="btn sm" data-act="skipq">'+ic('skip',16)+' تخطي ('+ar(G.skips)+')</button>':'')+'</div>';
-      }else{
-        h+='<div class="mut" style="margin-bottom:8px">هل أجاب '+esc(p.name)+' إجابة صحيحة؟</div><div class="row" style="justify-content:center"><button class="btn em lg" data-act="judge" data-v="c">'+ic('check',20)+' صحيحة</button><button class="btn bad lg" data-act="judge" data-v="w">'+ic('x',20)+' خاطئة</button></div>';
       }
     }else if(!answered){
       if(G.skips>0&&G.qp<G.queue.length)h+='<div class="row" style="justify-content:center;margin-top:12px"><button class="btn sm" data-act="skipq">'+ic('skip',16)+' تخطي السؤال ('+ar(G.skips)+')</button></div>';
@@ -683,7 +722,8 @@ function stageHtml(){
   }else{
     var e=G.log[G.log.length-1];
     h+='<div class="verdict '+e.r+' pop">'+(e.r==='c'?'إجابة صحيحة':'إجابة خاطئة')+' ('+(e.pts>0?'+':'')+fmt(e.pts)+' نقطة)</div>';
-    if(q.t!=='open')h+='<div class="ans">الإجابة الصحيحة: '+esc(q.a)+(q.why?' — '+esc(q.why):'')+'</div>';
+    if(q.t==='open')h+='<div class="ans">إجابتك: '+esc(c.given||'—')+' · الإجابة الصحيحة: '+esc(q.a)+(q.why?' — '+esc(q.why):'')+'</div>';
+    else h+='<div class="ans">الإجابة الصحيحة: '+esc(q.a)+(q.why?' — '+esc(q.why):'')+'</div>';
     var last=G.idx>=G.total;
     h+='<div class="row" style="justify-content:center;margin-top:10px"><button class="btn gold lg" data-act="next" id="nextBtn">'+(last?ic('trophy',20)+' عرض النتائج':'التالي')+'</button><button class="btn" data-act="undo">'+ic('undo',18)+' تراجع</button></div>';
   }
@@ -775,13 +815,27 @@ function runTimer(){
     if(Math.ceil(left)<=5&&Math.ceil(left)>0&&Math.ceil(left)!==c.lastBeep){c.lastBeep=Math.ceil(left);beep(800,.06,'square',.05);}
     if(left<=0){stopTimer();c.timeUp=true;c.el=total;sfx.time();vib([100,60,100]);
       if(QBYID[c.q].t!=='open'){c.picked=null;c.answered=true;record('w');}
-      else{c.revealed=true;refreshGame();}}
+      else{c.revealed=true;c.answered=true;c.given='';record('w');}}
   }
   timerId=setInterval(tickf,200);tickf();
 }
 function stopTimer(){if(timerId){clearInterval(timerId);timerId=null;}}
 
 /* game actions */
+function submitOpen(){
+  var c=G.cur;if(!c||G.phase!=='question'||c.revealed)return;
+  var q=QBYID[c.q];if(!q||q.t!=='open')return;
+  var el=$('#ansIn'),v=el?String(el.value||''):'';
+  if(!ansNorm(v)){
+    if(el){el.classList.add('bad');try{el.focus();}catch(e){}setTimeout(function(){el.classList.remove('bad');},900);}
+    return;
+  }
+  var ok=ansGrade(v,q.a);
+  c.given=v.trim();c.selfOk=ok;c.el=Math.round((Date.now()-c.start)/1000);
+  c.revealed=true;c.answered=true;stopTimer();
+  sfx.click();
+  record(ok?'c':'w');
+}
 function reveal(){var c=G.cur;if(!c||c.revealed)return;c.revealed=true;c.el=Math.round((Date.now()-c.start)/1000);stopTimer();sfx.click();refreshGame();}
 function judge(r){
   var c=G.cur;if(!c||G.phase!=='question'||!c.revealed)return;
@@ -989,6 +1043,7 @@ document.addEventListener('click',function(e){
     case 'start':startGame();break;
     case 'spin':spin();break;
     case 'reveal':reveal();break;
+    case 'ansopen':submitOpen();break;
     case 'judge':judge(v);break;
     case 'next':next();break;
     case 'undo':undo();break;
@@ -1023,6 +1078,7 @@ document.addEventListener('input',function(e){
   save();
 });
 document.addEventListener('keydown',function(e){
+  if(e.target&&e.target.id==='ansIn'&&(e.key==='Enter'||e.keyCode===13)){e.preventDefault();submitOpen();return;}
   if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT'||e.metaKey||e.ctrlKey)return;
   if(e.key==='Escape'){closeModal();return;}
   if(view!=='game'||!G||$('.modal')||!G.cur&&G.phase!=='spin')return;
@@ -1030,7 +1086,7 @@ document.addEventListener('keydown',function(e){
   if(k===' '||k==='Enter'){
     if(e.target.tagName==='BUTTON')return;
     e.preventDefault();
-    if(G.phase==='spin')spin();else if(G.phase==='question'&&G.cur&&QBYID[G.cur.q].t==='open'&&!G.cur.revealed)reveal();else if(G.phase==='judged')next();
+    if(G.phase==='spin')spin();else if(G.phase==='question'&&G.cur&&QBYID[G.cur.q].t==='open'&&!G.cur.revealed)submitOpen();else if(G.phase==='judged')next();
     return;
   }
   if(G.phase!=='question'||!G.cur)return;
