@@ -707,7 +707,6 @@ function stageHtml(){
     }).join('')+'</div>';
   }else{
     if(c.hint)h+='<div class="hint">تلميح: يبدأ بحرف «'+esc(Array.from(q.a)[0])+'» وعدد كلماته '+ar(q.a.split(/\s+/).length)+'</div>';
-    if(c.revealed)h+='<div class="ans pop">'+esc(q.a)+'</div>';
   }
   if(G.phase==='question'){
     if(q.t==='open'){
