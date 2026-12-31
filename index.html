@@ -1924,6 +1924,7 @@ render();
       var prev = S.state;
       S.state = st;
       S.qIndex = Number(st.qIndex) || 0;
+      if (S.err && st.status) S.err = null;
       try { soloDrive(st); } catch (e) {}
       try { diffNotifs(prev, st); } catch (e) {}
       if (!$('#onl') || !$('#onl').classList.contains('on')) return;
