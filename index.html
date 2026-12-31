@@ -1244,7 +1244,7 @@ render();
     if (S.screen === 'lb') { t.textContent = 'الترتيب'; b.innerHTML = vLeaderboard(); return; }
     if (S.screen === 'profile') { t.textContent = 'حسابي'; b.innerHTML = vProfile(); return; }
     if (S.screen === 'forgot') { t.textContent = 'استعادة الحساب'; b.innerHTML = vForgot(); return; }
-    t.textContent = 'غرفة ' + ((S.state && S.state.code) || (S.me && S.me.code) || '');
+    t.textContent = S.solo ? 'العب لوحدك' : ('غرفة ' + ((S.state && S.state.code) || (S.me && S.me.code) || ''));
     b.innerHTML = vRoom();
     if (hadChatFocus) { var ci = $('#chatTxt'); if (ci) { try { ci.focus(); } catch (e) {} } }
     if (hadFillFocus) { var fi = $('#fillTxt'); if (fi) { try { fi.focus(); } catch (e) {} } }
@@ -1369,7 +1369,7 @@ render();
       var turn = q.turn || '';
       var myName = (S.me && S.me.name) || '';
       var notMyTurn = !!(turn && myName && turn !== myName);
-      var locked = (reveal || mine2 || !S.me || (S.me.hostToken && !S.solo) || notMyTurn);
+      var locked = (reveal || mine2 || S.lockQ === st.qIndex || !S.me || (S.me.hostToken && !S.solo) || notMyTurn);
       var opts;
       if (q.fill) {
         opts = reveal
@@ -1402,7 +1402,7 @@ render();
           ? '<button class="btn gold" data-o="' + (st.qIndex >= TOTAL_Q ? 'finish' : 'next') + '">' + (st.qIndex >= TOTAL_Q ? 'اعرض النتيجة' : 'السؤال اللي بعده') + '</button>'
           : '<button class="btn" disabled>استنى الوقت يخلص…</button>')
           : '')
-        + chatCard(st)
+        + (S.solo ? '' : chatCard(st))
         + '<button class="btn" data-o="leave">خروج</button>';
     }
     if (st.status === 'results') {
@@ -1645,6 +1645,7 @@ render();
     post('/api/quiz/answer', { code: S.me.code, token: S.me.playerToken, choice: choice }).then(function (r) {
       S.busy = false;
       if (r && r.message && !r.ok) S.err = r.message;
+      else { S.lockQ = (S.state && S.state.qIndex) || 0; S.err = null; }
       poll(true);
     }).catch(function () { S.busy = false; });
   }
@@ -1657,7 +1658,7 @@ render();
     S.busy = true; S.err = null;
     post('/api/quiz/answer', { code: S.me.code, token: S.me.playerToken, text: text }).then(function (r) {
       S.busy = false;
-      if (r && r.message && !r.ok) S.err = r.message; else { S.fillDraft = ''; S.err = null; }
+      if (r && r.message && !r.ok) S.err = r.message; else { S.fillDraft = ''; S.err = null; S.lockQ = (S.state && S.state.qIndex) || 0; }
       poll(true);
     }).catch(function () { S.busy = false; });
   }
@@ -1717,7 +1718,7 @@ render();
     } else if (st.status === 'reveal') {
       if (S.soloNext !== st.qIndex) {
         S.soloNext = st.qIndex;
-        setTimeout(function () { soloNext(); }, 1400);
+        setTimeout(function () { soloNext(); }, 2300);
       }
     }
   }
@@ -1904,7 +1905,7 @@ render();
 
   function poll(now) {
     if (!S.me || !S.me.code) return;
-    if (!S.timer) S.timer = setInterval(function () { if (!document.hidden) tick(); }, TICK);
+    if (!S.timer) S.timer = setInterval(function () { if (!document.hidden) tick(); }, S.solo ? 1000 : TICK);
     if (now) tick();
   }
 
