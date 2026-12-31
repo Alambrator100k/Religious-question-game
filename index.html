@@ -1202,8 +1202,8 @@ render();
     var el = shell();
     el.classList.add('on');
     document.documentElement.style.overflow = 'hidden';
-    if (S.me && S.me.token) S.screen = S.me.code ? 'room' : 'entry';
-    else S.screen = 'auth';
+    if (S.me && S.me.token) { S.screen = S.me.code ? 'room' : 'entry'; S.solo = !!(S.me.solo && S.me.code); }
+    else { S.screen = 'auth'; S.solo = false; }
     draw();
     if (S.me && S.me.code) poll(true);
     if (S.soloPending && S.me && S.me.token) { S.soloPending = false; doSolo(); }
@@ -1275,13 +1275,15 @@ render();
     var seg = [['solo', 'فردي'], ['team2', 'فريق ٢'], ['team4', 'فريق ٤']].map(function (x) {
       return '<button data-o="mode" data-m="' + x[0] + '" class="' + (m === x[0] ? 'on' : '') + '">' + x[1] + '</button>';
     }).join('');
-    return '<div class="card"><div style="display:flex;align-items:center;gap:8px;margin-bottom:8px"><b style="flex:1">' + esc(S.me.name) + '</b>'
+    return '<div class="card"><div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><b style="flex:1">' + esc(S.me.name) + '</b>'
       + '<button class="btn sm" style="width:auto;margin:0 0 0 6px;padding:6px 10px" data-o="profile">حسابي</button>'
       + '<button class="btn sm" style="width:auto;margin:0;padding:6px 10px" data-o="logout">خروج</button></div>'
-      + '<label>نوع الغرفة</label><div class="seg">' + seg + '</div>'
-      + '<div class="mut" style="text-align:right;margin-bottom:10px">' + (m === 'solo' ? 'فردي: تلعب لوحدك ونتيجتك بتتحسب في الترتيب.' : (m === 'team2' ? 'فريق ٢: لاعبين، كل واحد فريق.' : 'فريق ٤: أربعة لاعبين، كل اتنين فريق.')) + '</div>'
-      + '<button class="btn gold" data-o="solo" style="background:#2fa46b;color:#06210f">العب لوحدك دلوقتي — من غير غرفة</button>'
+      + '<button class="btn gold" data-o="solo" style="background:#2fa46b;color:#06210f">▶ العب لوحدك دلوقتي — من غير غرفة</button>'
+      + '<div class="mut" style="margin-top:6px">عشرة أسئلة على طول، ونتيجتك بتتحسب في الترتيب العام.</div>'
       + typeChips()
+      + '</div>'
+      + '<div class="card"><label>غرفة مع أصحابك</label><div class="seg">' + seg + '</div>'
+      + '<div class="mut" style="text-align:right;margin-bottom:10px">' + (m === 'solo' ? 'فردي: تلعب لوحدك ونتيجتك بتتحسب في الترتيب.' : (m === 'team2' ? 'فريق ٢: لاعبين، كل واحد فريق.' : 'فريق ٤: أربعة لاعبين، كل اتنين فريق.')) + '</div>'
       + '<button class="btn" data-o="create">اعمل غرفة</button></div>'
       + '<div class="card"><label>كود الغرفة</label><input id="jCode" placeholder="K7M2P" maxlength="6" dir="ltr" style="text-align:center;letter-spacing:.2em;font-weight:800;text-transform:uppercase">'
       + '<button class="btn" data-o="join">ادخل الغرفة</button></div>'
@@ -1396,7 +1398,7 @@ render();
         + '<div class="mut" style="margin-top:8px">جاوب ' + ar(st.answered) + ' من ' + ar((st.players || []).length) + '</div>'
         + '</div>'
         + '<div class="card">' + rows + '</div>'
-        + (isHost ? (reveal
+        + (isHost && !S.solo ? (reveal
           ? '<button class="btn gold" data-o="' + (st.qIndex >= TOTAL_Q ? 'finish' : 'next') + '">' + (st.qIndex >= TOTAL_Q ? 'اعرض النتيجة' : 'السؤال اللي بعده') + '</button>'
           : '<button class="btn" disabled>استنى الوقت يخلص…</button>')
           : '')
@@ -1615,7 +1617,7 @@ render();
     post('/api/quiz/create', { token: S.me.token, mode: S.pickMode || 'team4' }).then(function (r) {
       S.busy = false;
       if (!r.code) { S.err = r.message || 'مقدرتش أعمل غرفة'; return draw(); }
-      S.me.code = r.code; S.me.hostToken = r.hostToken; S.me.mode = r.mode; S.solo = false; save(S.me);
+      S.me.code = r.code; S.me.hostToken = r.hostToken; S.me.mode = r.mode; S.solo = false; delete S.me.solo; save(S.me);
       S.screen = 'room'; S.state = null; S.sig = '';
       draw(); poll(true);
     }).catch(function () { S.busy = false; S.err = 'النت وقع'; draw(); });
@@ -1631,7 +1633,7 @@ render();
     post('/api/quiz/join', { code: code, token: S.me.token }).then(function (r) {
       S.busy = false;
       if (!r.token) { S.err = r.message || 'مقدرتش أدخل'; return draw(); }
-      S.me.code = r.code; S.me.playerToken = r.token; delete S.me.hostToken; S.solo = false; save(S.me);
+      S.me.code = r.code; S.me.playerToken = r.token; delete S.me.hostToken; S.solo = false; delete S.me.solo; save(S.me);
       S.screen = 'room'; S.state = null; S.sig = '';
       draw(); poll(true);
     }).catch(function () { S.busy = false; S.err = 'النت وقع'; draw(); });
@@ -1672,7 +1674,7 @@ render();
       S.me.code = r.code; S.me.hostToken = r.hostToken; delete S.me.playerToken; save(S.me);
       return post('/api/quiz/join', { code: r.code, token: S.me.token }).then(function (j) {
         if (!j.token) { S.busy = false; S.err = j.message || 'مقدرتش أبدأ'; return draw(); }
-        S.me.playerToken = j.token; save(S.me);
+        S.me.playerToken = j.token; S.me.solo = true; save(S.me);
         S.solo = true; S.soloAdv = -1; S.soloNext = -1; S.soloStartAt = Date.now();
         S.qIndex = 0; S.order = null; S.fillDraft = '';
         S.screen = 'room'; S.state = null; S.sig = ''; S.busy = false;
@@ -1843,6 +1845,7 @@ render();
     if (S.me && S.me.hostToken) post('/api/quiz/host', { code: S.me.code, token: S.me.hostToken, action: 'close' }).catch(function () {});
     S.me.code = null; delete S.me.hostToken; delete S.me.playerToken; save(S.me);
     S.solo = false; S.soloAdv = -1; S.soloNext = -1; S.fillDraft = '';
+    if (S.me) { delete S.me.solo; save(S.me); }
     S.state = null; S.screen = 'entry'; stop(); draw();
   }
 
